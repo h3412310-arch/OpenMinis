@@ -25,9 +25,12 @@ jobs:
         run: |
           set -euo pipefail
           export HOMEBREW_NO_AUTO_UPDATE=1
-          brew install ninja llvm libarchive pkg-config meson go
+          # iSH's Linux/AArch64 vDSO requires ld.lld; Homebrew LLVM ships it separately.
+          brew install ninja llvm lld libarchive pkg-config meson go
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
           echo "$(brew --prefix go)/bin" >> "$GITHUB_PATH"
+          "$(brew --prefix lld)/bin/ld.lld" --version
       - name: Patch coexistence settings and prepare customization
         run: |
           mkdir -p build-logs out
