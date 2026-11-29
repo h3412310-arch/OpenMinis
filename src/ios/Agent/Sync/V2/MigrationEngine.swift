@@ -188,6 +188,7 @@ final class MigrationEngine {
     /// (UI) is expected to schedule MigrationEngine.runIfNeeded()
     /// afterward.
     func requestMigration() {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { return }
         SyncV2Bootstrap.setMigrationRequested(true)
         UserDefaults.standard.removeObject(forKey: "cloudSync.v2.migrationCanceledRemaining")
         // Clear the cancel-scan flag so the historical backlog scan
@@ -452,6 +453,7 @@ final class MigrationEngine {
     /// completed or failed, returns immediately. Caller is expected to
     /// ensure v1 sync is paused before calling.
     func runIfNeeded() async {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { return }
         // Re-entrancy guard. Launch (startIfEnabled) and the Sync-sheet
         // "Start / Retry Migration" button can both call this; overlapping
         // runs corrupt migration-state.json. If one is already driving the
@@ -631,6 +633,7 @@ final class MigrationEngine {
     /// no time and resumes at once. No-op unless the migration was requested,
     /// is still pending / in progress, is suspended, and nothing is driving it.
     func resumeIfSuspended(trigger: String, force: Bool = false) async {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { return }
         guard SyncV2Bootstrap.isMigrationRequested, !isRunning else { return }
         let status = currentStatus()
         guard status == .inProgress || status == .pending else { return }
@@ -899,6 +902,7 @@ final class MigrationEngine {
     /// permanent failure. [T-ios-icloud-v1v2-migration-fails]
     @available(iOS 17.0, *)
     private static func countCloudSessionsV2() async -> Int? {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { return nil }
         let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
         let zoneID = CKRecordZone.ID(zoneName: ICloudSharedZoneTransport.sharedZoneName)
         let query = CKQuery(recordType: "SessionV2", predicate: NSPredicate(value: true))
@@ -1168,6 +1172,7 @@ enum V1FetcherShim {
     /// stay on the server. Returns 0 if the zone is gone.
     @available(iOS 17.0, *)
     static func countOwnZone() async throws -> Int {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         let myDeviceId = DeviceIdentity.deviceId
         let zoneID = CKRecordZone.ID(zoneName: "device-\(myDeviceId)")
         let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
@@ -1272,6 +1277,7 @@ enum V1FetcherShim {
     ///
     /// Returns normally only when the zone is verified absent.
     static func purgeZone(zoneName: String) async throws {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         guard #available(iOS 17.0, *) else { return }
         // Quiesce the owner BEFORE deleting, so no pending `saveZone` is
         // sitting in an engine's queue waiting to land after our delete.
@@ -1368,6 +1374,7 @@ enum V1FetcherShim {
     }
 
     static func deleteOwnZone(zoneName: String) async throws {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         if #available(iOS 17.0, *) {
             let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
             let zoneID = CKRecordZone.ID(zoneName: zoneName)
@@ -1396,6 +1403,7 @@ enum V1FetcherShim {
     /// the "iCloud Zones" inventory + per-zone delete control.
     @available(iOS 17.0, *)
     static func listAllZones() async throws -> [ZoneInfo] {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         let container = CKContainer(identifier: ICloudSharedZoneTransport.containerIdentifier)
         let zones = try await container.privateCloudDatabase.allRecordZones()
         let myDeviceId = DeviceIdentity.deviceId

@@ -12,6 +12,17 @@ private let logger = AppLogger(category: "SyncCore")
 /// to drive sync. Once the flag flips on, v1 is paused and v2 takes over
 /// (at app start; an in-place hot-swap mid-session is not supported).
 enum SyncV2Bootstrap {
+    /// Self-sign distribution policy: no CloudKit entitlement is required.
+    /// This source gate overrides persisted preferences, not just the UI.
+    static let isCloudSyncAvailable = false
+
+    static func enforceSelfSignPolicy() {
+        guard !isCloudSyncAvailable else { return }
+        for key in ["cloudSync.enabled", "cloudSync.v2.enabled", "cloudSync.v2.migrationRequested"] {
+            UserDefaults.standard.set(false, forKey: key)
+        }
+    }
+
 
     /// [T-ios-icloud-ckrecordid-nilname-crash] Per-step guard for the
     /// deferred startup chain. Catches Swift errors thrown from `body` and
@@ -42,6 +53,10 @@ enum SyncV2Bootstrap {
     /// Override via the `cloudSync.v2.enabled` UserDefaults key directly
     /// during development.
     static var isEnabled: Bool {
+        guard isCloudSyncAvailable else {
+            enforceSelfSignPolicy()
+            return false
+        }
         let key = "cloudSync.v2.enabled"
         if UserDefaults.standard.object(forKey: key) == nil {
             // Inherit from v1 if the user ever interacted with that
@@ -65,6 +80,10 @@ enum SyncV2Bootstrap {
     }
 
     static func setEnabled(_ enabled: Bool) {
+        guard isCloudSyncAvailable else {
+            enforceSelfSignPolicy()
+            return
+        }
         let prev = UserDefaults.standard.object(forKey: "cloudSync.v2.enabled") as? Bool ?? true
         UserDefaults.standard.set(enabled, forKey: "cloudSync.v2.enabled")
         logger.info("[SyncCore] v2 enabled flag set to \(enabled) (was \(prev))")
@@ -109,6 +128,7 @@ enum SyncV2Bootstrap {
     }
     private static var provisionalRetryTask: Task<Void, Never>?
     static func setMigrationRequested(_ requested: Bool) {
+        guard isCloudSyncAvailable else { enforceSelfSignPolicy(); return }
         UserDefaults.standard.set(requested, forKey: migrationRequestedKey)
         logger.info("[SyncCore] migration requested=\(requested)")
     }
@@ -119,6 +139,7 @@ enum SyncV2Bootstrap {
     /// — full v1 engine MUST stay quiet to avoid double-sends.
     @MainActor
     static func shouldPauseV1() -> Bool {
+        guard isCloudSyncAvailable else { return true }
         guard isEnabled else { return false }
         if #available(iOS 17.0, *) {
             switch MigrationEngine.shared.currentStatus() {

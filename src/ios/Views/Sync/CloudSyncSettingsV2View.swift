@@ -32,14 +32,15 @@ struct CloudSyncSettingsV2View: View {
         Form {
             Section {
                 Toggle(isOn: Binding(
-                    get: { v2Enabled },
+                    get: { SyncV2Bootstrap.isCloudSyncAvailable && v2Enabled },
                     set: { newValue in
                         if #available(iOS 17.0, *) { SyncV2Bootstrap.setEnabled(newValue) }
-                        v2Enabled = newValue
+                        v2Enabled = SyncV2Bootstrap.isCloudSyncAvailable && newValue
                     }
                 )) {
                     Text("Enable iCloud Sync")
                 }
+                .disabled(!SyncV2Bootstrap.isCloudSyncAvailable)
                 if !statusText.isEmpty {
                     NavigationLink {
                         SyncMigrationDetailView()
@@ -50,7 +51,7 @@ struct CloudSyncSettingsV2View: View {
                     }
                 }
             } footer: {
-                Text("Toggle takes effect on next app launch.")
+                Text(SyncV2Bootstrap.isCloudSyncAvailable ? "Toggle takes effect on next app launch." : "iCloud Sync is disabled in this self-signed build. Local backup and restore remain available.")
                     .font(.caption)
             }
 
@@ -190,6 +191,7 @@ struct CloudSyncSettingsV2View: View {
     /// skips the refresh while backgrounded and resumes on the next foreground tick.
     @MainActor
     private func refreshLoop() async {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { return }
         await refresh()
         while !Task.isCancelled {
             do {

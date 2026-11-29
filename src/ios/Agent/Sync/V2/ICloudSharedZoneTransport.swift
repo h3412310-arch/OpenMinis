@@ -87,7 +87,7 @@ final class ICloudSharedZoneTransport: NSObject, SyncTransport {
 
     // MARK: - State
 
-    private let container: CKContainer
+    private lazy var container = CKContainer(identifier: Self.containerIdentifier)
     private var syncEngine: CKSyncEngine?
     private var stateSerialization: CKSyncEngine.State.Serialization?
     private let stateURL: URL
@@ -364,7 +364,6 @@ final class ICloudSharedZoneTransport: NSObject, SyncTransport {
     // MARK: - Init
 
     override init() {
-        self.container = CKContainer(identifier: Self.containerIdentifier)
         let dir = FileManager.default
             .urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("MinisChat/cloud-sync-v2", isDirectory: true)
@@ -517,6 +516,7 @@ final class ICloudSharedZoneTransport: NSObject, SyncTransport {
     }
 
     func start() async throws {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         guard syncEngine == nil else { return }
         logger.info("[SyncTransport] start STEP=enter")
         // Restore etag cache before any send; without this, the first
@@ -1047,6 +1047,7 @@ final class ICloudSharedZoneTransport: NSObject, SyncTransport {
     /// `id == X` for SessionV2 since the parent record uses `id`).
     /// Bypasses the 24h time window of fetchRecentV2.
     func fetchSessionPortables(sessionId: String) async throws -> [PortableRecord] {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         let zoneID = CKRecordZone.ID(zoneName: Self.sharedZoneName)
         let registry = SyncableTypeRegistry.shared
         var portables: [PortableRecord] = []
@@ -1140,6 +1141,7 @@ final class ICloudSharedZoneTransport: NSObject, SyncTransport {
     // MARK: - send
 
     func send(_ batch: SyncOutboundBatch, trigger: SyncSendTrigger) async throws -> [SyncOutcome] {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         guard let engine = syncEngine else { throw SyncTransportError.notStarted }
         // H2 fix: refuse overlapping sends rather than clobbering the
         // pending continuation (the first awaiter would hang forever).
@@ -1369,6 +1371,7 @@ final class ICloudSharedZoneTransport: NSObject, SyncTransport {
     // MARK: - fetch
 
     func fetchChanges(trigger: SyncFetchTrigger) async throws -> SyncInboundBatch {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         guard let engine = syncEngine else { throw SyncTransportError.notStarted }
         if fetchCompletion != nil {
             throw SyncTransportError.fetchInFlight

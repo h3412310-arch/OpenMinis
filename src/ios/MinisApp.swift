@@ -131,6 +131,7 @@ struct MinisApp: App {
         // makes the next one say what it was.
         //
         // `install` is idempotent, so the later onAppLaunch() call is a no-op.
+        SyncV2Bootstrap.enforceSelfSignPolicy()
         CrashSignalHandler.install()
         // [T-crash-breadcrumbs] Rotate the previous run's breadcrumbs and start
         // this run's ring + 15 s resource sampling, before anything else runs.

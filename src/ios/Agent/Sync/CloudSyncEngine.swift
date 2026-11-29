@@ -323,6 +323,11 @@ final class CloudSyncEngine: ObservableObject {
     @Published var lastSyncDate: Date?
     @Published var isEnabled: Bool {
         didSet {
+            guard SyncV2Bootstrap.isCloudSyncAvailable else {
+                if isEnabled { isEnabled = false }
+                SyncV2Bootstrap.enforceSelfSignPolicy()
+                return
+            }
             UserDefaults.standard.set(isEnabled, forKey: "cloudSync.enabled")
             if isEnabled {
                 // [T-icloud-zone-delete-resurrect] Turning sync back ON is an
@@ -429,7 +434,8 @@ final class CloudSyncEngine: ObservableObject {
         self.sessionCacheDir = library.appendingPathComponent("MinisChat/sync_etag_cache")
         self.globalEtagCacheURL = library.appendingPathComponent("MinisChat/sync_etag_global.plist")
         try? FileManager.default.createDirectory(at: sessionCacheDir, withIntermediateDirectories: true)
-        self.isEnabled = UserDefaults.standard.bool(forKey: "cloudSync.enabled")
+        SyncV2Bootstrap.enforceSelfSignPolicy()
+        self.isEnabled = SyncV2Bootstrap.isCloudSyncAvailable && UserDefaults.standard.bool(forKey: "cloudSync.enabled")
 
         let ud = UserDefaults.standard
         // Default all categories to true if never set
@@ -540,6 +546,7 @@ final class CloudSyncEngine: ObservableObject {
     }
 
     func start() async {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { return }
         guard isEnabled else {
             syncStatus = .disabled
             return
@@ -934,6 +941,7 @@ final class CloudSyncEngine: ObservableObject {
     ///
     /// Guarded by two UI confirmations — see CloudSyncSettingsView.
     func deleteAllCloudData() async throws {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { throw CocoaError(.featureUnsupported) }
         logger.warning("[CloudSync] Delete iCloud Data: STARTING destructive wipe")
         syncStatus = .syncing
         // [T-icloud-zone-delete-resurrect] This flow ends by re-uploading into
@@ -1696,6 +1704,7 @@ final class CloudSyncEngine: ObservableObject {
     /// Subscribe to remote device zones so CKSyncEngine fetches their changes.
     /// Called outside delegate callbacks (e.g. from start or on foreground).
     func discoverDeviceZones() async {
+        guard SyncV2Bootstrap.isCloudSyncAvailable else { return }
         do {
             // Run the network call off MainActor to avoid resume-hop CPU spike.
             let ownZoneName = DeviceIdentity.zoneName
