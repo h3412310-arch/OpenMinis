@@ -39,6 +39,9 @@ jobs:
           git submodule status --recursive >> out/SOURCE_COMMIT.txt
           git diff -- src/ios > out/coexistence.patch
       - name: Build full native dependencies and unsigned app
+        env:
+          # Avoid incompatible Go 1.27 json/v2 aliases in pinned go-json-experiment.
+          GOEXPERIMENT: nojsonv2
         run: bash .github/scripts/build_unsigned.sh
       - name: Upload unsigned IPA and signing reference
         uses: actions/upload-artifact@v4
