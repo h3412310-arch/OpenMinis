@@ -1,0 +1,58 @@
+name: Build unsigned Minis iOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: unsigned-ios-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Initialize iOS submodule only
+        run: git submodule update --init --recursive deps/ish
+      - name: Select Xcode and verify iOS SDK
+        run: python3 .github/scripts/select_xcode.py
+      - name: Install native build tools
+        run: |
+          set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          brew install ninja llvm libarchive pkg-config meson go
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix go)/bin" >> "$GITHUB_PATH"
+      - name: Patch coexistence settings and prepare customization
+        run: |
+          mkdir -p build-logs out
+          python3 .github/scripts/patch_coexistence.py
+          git rev-parse HEAD > out/SOURCE_COMMIT.txt
+          git submodule status --recursive >> out/SOURCE_COMMIT.txt
+          git diff -- src/ios > out/coexistence.patch
+      - name: Build full native dependencies and unsigned app
+        run: bash .github/scripts/build_unsigned.sh
+      - name: Upload unsigned IPA and signing reference
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-selfsign-unsigned-${{ github.run_number }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Upload diagnostic logs even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-build-logs-${{ github.run_number }}
+          path: |
+            build-logs/
+            out/SOURCE_COMMIT.txt
+            out/coexistence.patch
+          if-no-files-found: warn
+          retention-days: 7
